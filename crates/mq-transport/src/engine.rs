@@ -9,6 +9,7 @@ use core::ptr;
 use mq_transport_api::{CongestionControl, ConnProto, Role, Scheduler, Time, TransportConfig};
 use std::ffi::CString;
 use std::io::Write;
+use std::path::Path;
 use std::time::Duration;
 use xquic_sys::*;
 
@@ -84,6 +85,77 @@ fn engine_config(ty: xqc_engine_type_t, qlog: bool) -> Option<xqc_config_t> {
     Some(config)
 }
 
+/// Bytes of every engine key: an HMAC-SHA256 output.
+const ENGINE_KEY_LEN: usize = 32;
+/// Far above any PEM private key.
+const TLS_KEY_FILE_MAX: usize = 64 * 1024;
+const RESET_KEY_LABEL: &[u8] = b"mqproxy stateless reset key";
+
+/// RFC 9000 §8.1.4 and §10.3.2: address validation tokens and stateless reset tokens must be
+/// hard to guess, but xquic's defaults are a token key published in its source and an empty
+/// reset key. As mqvpn does: a client's reset key is random (a client sends no stateless
+/// reset); a server's token keys are random in every slot (a token names the slot that
+/// decrypts it), and its reset key is derived from its TLS private key file, so that the
+/// resets of a restarted server are still recognised.
+pub(crate) fn set_engine_keys(config: &mut xqc_config_t, role: &Role) -> Result<(), Error> {
+    let rng = ring::rand::SystemRandom::new();
+    let random = |out: &mut [u8]| {
+        ring::rand::SecureRandom::fill(&rng, out)
+            .map_err(|_| Error::Config("no random bytes for the engine keys".into()))
+    };
+    let reset = match role {
+        Role::Client => {
+            let mut k = [0u8; ENGINE_KEY_LEN];
+            random(&mut k)?;
+            k
+        }
+        Role::Server { key, .. } => {
+            let lens = &mut config.tk_len_list;
+            for (slot, len) in config.token_key_list.iter_mut().zip(lens) {
+                random(&mut slot[..ENGINE_KEY_LEN])?;
+                *len = ENGINE_KEY_LEN as u16;
+            }
+            derive_reset_key(key).map_err(|e| {
+                Error::Config(format!(
+                    "cannot make the engine keys from the TLS key file {}: {e}",
+                    key.display()
+                ))
+            })?
+        }
+    };
+    for (d, s) in config.reset_token_key.iter_mut().zip(reset) {
+        *d = s as c_char;
+    }
+    config.reset_token_keylen = ENGINE_KEY_LEN;
+    Ok(())
+}
+
+/// HMAC-SHA256 under the TLS private key file's bytes (non-empty, under `TLS_KEY_FILE_MAX`).
+fn derive_reset_key(path: &Path) -> std::io::Result<[u8; ENGINE_KEY_LEN]> {
+    use std::io::{Error as IoError, ErrorKind, Read};
+    // Sized once: no reallocation leaves a copy of the key behind unwiped.
+    let mut pem = Vec::with_capacity(TLS_KEY_FILE_MAX);
+    let read = std::fs::File::open(path)
+        .and_then(|f| f.take(TLS_KEY_FILE_MAX as u64).read_to_end(&mut pem));
+    let checked = read.and_then(|n| match n {
+        0 => Err(IoError::new(ErrorKind::InvalidData, "empty file")),
+        TLS_KEY_FILE_MAX => Err(IoError::new(ErrorKind::InvalidData, "64 KiB or larger")),
+        _ => Ok(()),
+    });
+    let out = checked.map(|()| {
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &pem);
+        let tag = ring::hmac::sign(&key, RESET_KEY_LABEL);
+        let mut k = [0u8; ENGINE_KEY_LEN];
+        k.copy_from_slice(tag.as_ref());
+        k
+    });
+    for b in pem.iter_mut() {
+        // SAFETY: a valid, aligned `u8` of the buffer; volatile so the wipe is not elided.
+        unsafe { core::ptr::write_volatile(b, 0) };
+    }
+    out
+}
+
 fn cstring(what: &str, s: impl Into<Vec<u8>>) -> Result<CString, Error> {
     CString::new(s).map_err(|_| Error::Config(format!("{what} contains a NUL byte")))
 }
@@ -124,6 +196,8 @@ impl Transport {
         } else {
             XQC_ENGINE_CLIENT
         };
+        let mut config = engine_config(ty, qlog_on).ok_or(Error::EngineCreate)?;
+        set_engine_keys(&mut config, &t.inner.cfg.role)?;
         let settings = server.then(|| server_settings(&t.inner.cfg));
         let alpn_ptr = t.inner.alpn.as_ptr();
         let alpn_len = t.inner.alpn.as_bytes().len();
@@ -135,9 +209,6 @@ impl Transport {
             // strings, the callback tables and the ALPN registration (xqc_engine.c). Engine user
             // data is SlotId::NONE (= null, spec §4.8): callbacks find Inner via clock::current().
             unsafe {
-                let Some(config) = engine_config(ty, qlog_on) else {
-                    return ptr::null_mut();
-                };
                 let mut ssl: xqc_engine_ssl_config_t = core::mem::zeroed();
                 ssl.ciphers = XQC_TLS_CIPHERS.as_ptr() as *mut c_char;
                 ssl.groups = XQC_TLS_GROUPS.as_ptr() as *mut c_char;
@@ -384,6 +455,108 @@ mod tests {
             assert_eq!(c.cfg_log_level, XQC_LOG_WARN);
             assert_eq!(c.cfg_log_event, 1);
             assert_eq!(c.cfg_qlog_importance, EVENT_IMPORTANCE_EXTRA);
+        }
+    }
+
+    /// A file under the temp dir holding `body`.
+    fn key_file(name: &str, body: &[u8]) -> std::path::PathBuf {
+        let name = format!("mq-engine-keys-{}-{name}", std::process::id());
+        let p = std::env::temp_dir().join(name);
+        std::fs::write(&p, body).unwrap();
+        p
+    }
+
+    fn server_role(key: &Path) -> Role {
+        Role::Server {
+            cert: "c".into(),
+            key: key.into(),
+        }
+    }
+
+    fn keyed(ty: xqc_engine_type_t, role: &Role) -> xqc_config_t {
+        let mut c = engine_config(ty, false).unwrap();
+        set_engine_keys(&mut c, role).unwrap();
+        c
+    }
+
+    fn reset_key(c: &xqc_config_t) -> Vec<u8> {
+        c.reset_token_key[..c.reset_token_keylen]
+            .iter()
+            .map(|&b| b as u8)
+            .collect()
+    }
+
+    /// RFC 9000 §10.3.2: a client's reset key is random.
+    #[test]
+    fn client_reset_key_is_random() {
+        let fixed = engine_config(XQC_ENGINE_CLIENT, false).unwrap();
+        assert_eq!(fixed.reset_token_keylen, 0, "xquic's default: an empty key");
+        let a = keyed(XQC_ENGINE_CLIENT, &Role::Client);
+        let b = keyed(XQC_ENGINE_CLIENT, &Role::Client);
+        assert_eq!(a.reset_token_keylen, ENGINE_KEY_LEN);
+        assert_ne!(reset_key(&a), reset_key(&b));
+    }
+
+    /// RFC 9000 §8.1.4: a server's token keys are random, in every slot a token can name.
+    #[test]
+    fn server_token_keys_fill_every_slot() {
+        let f = key_file("slots", b"key");
+        let fixed = engine_config(XQC_ENGINE_SERVER, false).unwrap();
+        let builtin = b"xquic token key";
+        assert!(fixed.token_key_list.iter().all(|k| k.starts_with(builtin)));
+        let a = keyed(XQC_ENGINE_SERVER, &server_role(&f));
+        let b = keyed(XQC_ENGINE_SERVER, &server_role(&f));
+        for i in 0..fixed.token_key_list.len() {
+            assert_eq!(usize::from(a.tk_len_list[i]), ENGINE_KEY_LEN);
+            let k = &a.token_key_list[i][..ENGINE_KEY_LEN];
+            assert_ne!(k, &fixed.token_key_list[i][..ENGINE_KEY_LEN], "slot {i}");
+            assert_ne!(k, &b.token_key_list[i][..ENGINE_KEY_LEN], "slot {i}");
+        }
+        std::fs::remove_file(f).unwrap();
+    }
+
+    /// A server's reset key is HMAC-SHA256 under its TLS key file over a fixed label: the
+    /// same after a restart, another for another key file.
+    #[test]
+    fn server_reset_key_follows_the_key_file() {
+        let f = key_file("same", b"key");
+        let g = key_file("other", b"another key");
+        let a = keyed(XQC_ENGINE_SERVER, &server_role(&f));
+        let restarted = keyed(XQC_ENGINE_SERVER, &server_role(&f));
+        let b = keyed(XQC_ENGINE_SERVER, &server_role(&g));
+        assert_eq!(reset_key(&a), reset_key(&restarted));
+        assert_ne!(reset_key(&a), reset_key(&b));
+        // HMAC-SHA256(key = b"key", b"mqproxy stateless reset key").
+        let want = "ade68567329027e73469c1ada003b3b8555737d66456ab0534a0971d4241b6d0";
+        let hex: String = reset_key(&a).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, want);
+        std::fs::remove_file(f).unwrap();
+        std::fs::remove_file(g).unwrap();
+    }
+
+    /// Without a usable TLS key file a server gets no engine keys, so no engine.
+    #[test]
+    fn server_refuses_an_unusable_key_file() {
+        let empty = key_file("empty", b"");
+        let big = key_file("big", &[b'k'; TLS_KEY_FILE_MAX]);
+        let below = key_file("below", &[b'k'; TLS_KEY_FILE_MAX - 1]);
+        let missing = Path::new("/nonexistent/mq-engine-keys.pem");
+        for bad in [missing, &empty, &big] {
+            let mut c = engine_config(XQC_ENGINE_SERVER, false).unwrap();
+            let r = set_engine_keys(&mut c, &server_role(bad));
+            assert!(matches!(r, Err(Error::Config(_))), "{bad:?}: {r:?}");
+        }
+        let mut c = engine_config(XQC_ENGINE_SERVER, false).unwrap();
+        assert!(set_engine_keys(&mut c, &server_role(&below)).is_ok());
+        let unkeyed = cfg(
+            server_role(missing),
+            CongestionControl::Bbr,
+            Scheduler::MinRtt,
+        );
+        let r = Transport::new(unkeyed);
+        assert!(matches!(r, Err(Error::Config(_))), "{:?}", r.err());
+        for f in [empty, big, below] {
+            std::fs::remove_file(f).unwrap();
         }
     }
 

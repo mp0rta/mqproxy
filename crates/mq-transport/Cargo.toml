@@ -10,6 +10,8 @@ mq-transport-api = { path = "../mq-transport-api" }
 xquic-sys = { path = "../xquic-sys" }
 log = { workspace = true }
 libc = { workspace = true }
+# The engine keys (HMAC-SHA256, a CSPRNG); already in the tree through rustls.
+ring = { workspace = true }
 
 [features]
 test-support = ["xquic-sys/test-hooks"]
