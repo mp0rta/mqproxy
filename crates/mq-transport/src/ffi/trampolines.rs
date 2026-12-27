@@ -14,11 +14,13 @@ use crate::txq::Refusal;
 use crate::{Inner, clock, datagram, stream};
 use core::ffi::{c_int, c_uchar, c_void};
 use libc::{sockaddr, socklen_t};
+use mq_transport_api::pin::PIN_LEN;
 use mq_transport_api::{
     CloseReason, ConnId, ConnProto, ErrType, Event, PathId, SlotId, StreamCloseStats, StreamId,
     StreamInfo, StreamKind, Time,
 };
 use std::time::Duration;
+use subtle::{Choice, ConstantTimeEq};
 use xquic_sys::*;
 
 /// spec §4.2: stream slots per connection.
@@ -351,6 +353,29 @@ pub(crate) fn on_datagram_read(inner: &mut Inner, s: SlotId, data: &[u8]) {
     }
 }
 
+/// `--server-pin`: whether a client connection accepts the server certificate whose leaf has
+/// pin `leaf` (`None`: unparsable). xquic asks only connections with pins (`connect`); a
+/// connection without pins, or gone, accepts or refuses as before (any certificate / nothing).
+pub(crate) fn on_cert_verify(inner: &Inner, s: SlotId, leaf: Option<[u8; PIN_LEN]>) -> bool {
+    let Some(c) = inner.conns.get(s) else {
+        return false;
+    };
+    if c.server_pins.is_empty() {
+        return true;
+    }
+    let ok = leaf.is_some_and(|p| {
+        let any = c
+            .server_pins
+            .iter()
+            .fold(Choice::from(0), |a, w| a | p[..].ct_eq(&w[..]));
+        bool::from(any)
+    });
+    if !ok {
+        log::warn!("mq_transport: server certificate does not match --server-pin; refusing it");
+    }
+    ok
+}
+
 /// spec §4.4: `strict` callbacks of a live connection may refuse (EAGAIN + blocked);
 /// everything else goes to `(None, 0)` and is dropped when full.
 fn on_write(
@@ -454,6 +479,31 @@ pub(super) unsafe extern "C" fn stateless_reset(
 ) -> isize {
     // SAFETY: as in `write_socket_ex`.
     unsafe { write(ud, 0, false, buf, size, peer, peerlen) }
+}
+
+/// Called by xquic for a connection with `--server-pin` (`XQC_TLS_CERT_FLAG_APP_VERIFY`), with
+/// the chain as presented, leaf first; its answer is final. 0 accepts.
+pub(super) unsafe extern "C" fn cert_verify(
+    certs: *mut *const c_uchar,
+    cert_len: *const usize,
+    certs_len: usize,
+    ud: *mut c_void,
+) -> c_int {
+    if certs.is_null() || cert_len.is_null() || certs_len == 0 {
+        return -1;
+    }
+    // SAFETY: xquic passes `certs_len` (pointer, length) pairs, valid for this call.
+    let leaf = unsafe {
+        let (p, n) = (*certs, *cert_len);
+        (!p.is_null()).then(|| core::slice::from_raw_parts(p, n))
+    };
+    // The certificate is parsed under `with_inner`'s panic guard (spec §4.8).
+    let pin = || leaf.and_then(crate::pin::spki_pin);
+    if with_inner(false, |i| on_cert_verify(i, slot_of(ud), pin())) {
+        0
+    } else {
+        -1
+    }
 }
 
 pub(super) unsafe extern "C" fn server_accept(

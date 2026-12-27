@@ -15,6 +15,7 @@ mod engine;
 pub use engine::H3_FIELD_SECTION_MAX;
 mod events;
 mod ffi;
+pub mod pin;
 mod slots;
 mod stream;
 mod txq;

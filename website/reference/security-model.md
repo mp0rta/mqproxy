@@ -2,6 +2,8 @@
 
 mqproxy uses a **trusted proxy** model: mqproxy-client, mqproxy-server, and the MPQUIC connection between them are trusted. In TCP Proxy Mode and Transparent Capture mode (without `--mitm`), application↔origin TLS is preserved end-to-end (mqproxy never sees plaintext — it relays raw TLS bytes opaquely). Applications with certificate pinning continue to work.
 
+**Server authentication:** the client checks the server's certificate only when it has a `--server-pin` (`[Server] Pin`): the SHA-256 of the certificate's SubjectPublicKeyInfo, which the server logs at startup and which stays the same when a certificate is renewed with the same key. A certificate with another public key fails the handshake before the token is sent. Without a pin the client accepts any certificate and warns at startup; the trusted-proxy model then extends to the network between client and server, since anyone on that path can pose as the server, receive the token and see the tunnelled traffic.
+
 The HTTP Request Execution Gateway is an explicit delegation model — the client delegates HTTP request execution to a trusted gateway that establishes (and always verifies) the origin TLS — not a transparent MITM. Gateway requests are authenticated individually (`X-Mq-Auth`, per-request); `Authorization` is reserved for the origin and forwarded, while `Cookie` and `X-Mq-*` never leave the gateway.
 
 ## TLS MITM ingress

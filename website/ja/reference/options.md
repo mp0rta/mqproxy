@@ -25,6 +25,7 @@
 |---|---|
 | `--server <ip:port>` | **(必須)** mqproxy サーバーの UDP アドレス |
 | `--token <token>` | **(必須)** 共有認証トークン |
+| `--server-pin <pin>` | このピンを持つサーバー証明書だけを受け入れる: 証明書の SubjectPublicKeyInfo の SHA-256 を base64url (43 文字) で表したもので、サーバーが起動時にログに出す (`mqproxy server certificate pin …`)。**繰り返し可** (鍵の切り替え中に新旧両方を指定するなど)。無効なピンは起動エラーになる。指定しない場合、クライアントはどのサーバー証明書も受け入れ、起動時に警告する — [セキュリティモデル](/ja/reference/security-model) を参照。 |
 | `--path <local ip>` | パスをバインドするローカル IP — **マルチパスアグリゲーションのために繰り返す** (例: WiFi + LTE) |
 | `--client-id <id>` | 認証時に送るクライアント識別子 |
 | `--cc <algo>` | 輻輳制御: `bbr` (デフォルト) \| `bbr2` \| `cubic` |

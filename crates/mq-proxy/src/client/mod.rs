@@ -305,6 +305,7 @@ impl Client {
             sni: SNI,
             idle_timeout: self.cfg.keepalive_idle,
             proto: ConnProto::Raw,
+            server_pins: self.cfg.server_pins.clone(),
         };
         match cx.connect(&cfg) {
             Ok(id) => {

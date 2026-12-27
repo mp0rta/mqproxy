@@ -160,12 +160,16 @@ fn lines_until(p: &mut Proc, last: &str) -> Vec<String> {
 fn startup_lines_golden() {
     let listen = format!("127.0.0.1:{}", free_udp());
     let mut p = server(&listen, &["--no-gateway"]);
+    let pin = format!("[INFO] mqproxy server certificate pin {TEST_PIN}");
     assert_eq!(
         lines_until(&mut p, "listening on"),
-        vec![format!(
-            "[INFO] mqproxy server listening on {listen} \
-             (cc=bbr, sched=minrtt, gateway=off, udp=on, udp-idle=60s)"
-        )]
+        vec![
+            pin.clone(),
+            format!(
+                "[INFO] mqproxy server listening on {listen} \
+                 (cc=bbr, sched=minrtt, gateway=off, udp=on, udp-idle=60s)"
+            )
+        ]
     );
     assert_eq!(p.term(), 0, "{:#?}", p.lines);
 
@@ -174,6 +178,7 @@ fn startup_lines_golden() {
     assert_eq!(
         lines_until(&mut p, "listening on"),
         vec![
+            pin,
             "[INFO] mq_origin: hyper 1.10 + rustls".to_string(),
             format!(
                 "[INFO] mqproxy server listening on {listen} \
@@ -203,13 +208,61 @@ fn startup_lines_golden() {
     ]);
     assert_eq!(
         lines_until(&mut cli, "mqproxy client:"),
-        vec![format!(
-            "[INFO] mqproxy client: server={listen} socks5={socks} gateway={gw} \
-             tproxy={tp}(redirect) (bind 0.0.0.0, cc=bbr, sched=minrtt)"
-        )]
+        vec![
+            "[WARN] server certificate not checked: anyone on the path can pose as the \
+             server; pass --server-pin with the pin the server logs at startup"
+                .to_string(),
+            format!(
+                "[INFO] mqproxy client: server={listen} socks5={socks} gateway={gw} \
+                 tproxy={tp}(redirect) (bind 0.0.0.0, cc=bbr, sched=minrtt)"
+            )
+        ]
     );
     // The fetch listener is bound.
     assert!(TcpStream::connect(&gw).is_ok());
     assert_eq!(cli.term(), 0, "client {:#?}", cli.lines);
+    // With a pin, no warning.
+    let socks = format!("127.0.0.1:{}", free_tcp());
+    let args: [&str; 7] = [
+        "client", "--server", &listen, "--token", "t", "--socks5", &socks,
+    ];
+    let mut cli = Proc::spawn(&[&args[..], &["--server-pin", TEST_PIN]].concat());
+    assert_eq!(
+        lines_until(&mut cli, "mqproxy client:"),
+        vec![format!(
+            "[INFO] mqproxy client: server={listen} socks5={socks} \
+             (bind 0.0.0.0, cc=bbr, sched=minrtt)"
+        )]
+    );
+    assert_eq!(cli.term(), 0, "client {:#?}", cli.lines);
     assert_eq!(p.term(), 0, "server {:#?}", p.lines);
+}
+
+/// The pin of tests/certs/test.crt (`openssl x509 -pubkey -noout | openssl pkey -pubin
+/// -outform der | openssl dgst -sha256 -binary`, base64url).
+const TEST_PIN: &str = "uPeUztcoQH8kGC52CTU-v6_uy3X56wso9IzBYnv6Gw4";
+
+/// A client given another server's pin refuses this server's certificate.
+#[test]
+fn client_with_another_pin_refuses_the_server() {
+    let listen = format!("127.0.0.1:{}", free_udp());
+    let mut srv = server(&listen, &["--no-gateway"]);
+    srv.wait_line("listening on");
+    let socks = format!("127.0.0.1:{}", free_tcp());
+    let other = "0xcs-2L0ITkscrwWurP502oNC6Ak5-XqW3v1VkZSEOk"; // origin.crt
+    let mut cli = Proc::spawn(&[
+        "client",
+        "--server",
+        &listen,
+        "--token",
+        "t",
+        "--socks5",
+        &socks,
+        "--server-pin",
+        other,
+    ]);
+    cli.wait_line("server certificate does not match --server-pin");
+    assert!(!cli.lines.iter().any(|l| l.contains("authenticated")));
+    assert_eq!(cli.term(), 0, "client {:#?}", cli.lines);
+    assert_eq!(srv.term(), 0, "server {:#?}", srv.lines);
 }

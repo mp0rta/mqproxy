@@ -272,6 +272,24 @@ fn ignore_hosts_union_file_cli() {
     assert!(e.message.contains(r#""bad host""#), "{}", e.message);
 }
 
+/// `[Server] Pin` is repeatable; the CLI's `--server-pin` entries follow the file's.
+#[test]
+fn server_pins_union_file_cli() {
+    const A: &str = "uPeUztcoQH8kGC52CTU-v6_uy3X56wso9IzBYnv6Gw4";
+    const B: &str = "0xcs-2L0ITkscrwWurP502oNC6Ak5-XqW3v1VkZSEOk";
+    let pin = |s| mq_transport_api::pin::decode(s).unwrap();
+    let ini = Ini::new(&format!("{CLI}[Server]\nPin = {A}\n"));
+    let r = run("client", &ini, &[]).unwrap();
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    assert_eq!(client(&r).config.server_pins, [pin(A)]);
+    let r = run("client", &ini, &["--server-pin", B]).unwrap();
+    assert_eq!(client(&r).config.server_pins, [pin(A), pin(B)]);
+    // An invalid file entry is exit 2, as an invalid flag.
+    let bad = Ini::new(&format!("{CLI}[Server]\nPin = {}\n", &A[..42]));
+    let e = exit(run("client", &bad, &[]));
+    assert!(e.message.contains("invalid --server-pin"), "{}", e.message);
+}
+
 /// spec §9: CA and ignore keys without `Enabled` are accepted and do nothing
 /// (the paths are not even opened).
 #[test]

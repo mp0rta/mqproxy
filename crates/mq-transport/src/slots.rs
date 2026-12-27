@@ -3,6 +3,7 @@
 //! Generational slot tables (spec §4.8): ids handed across the FFI boundary are
 //! `(index, generation)`; a stale id never resolves to a reused slot.
 
+use mq_transport_api::pin::PIN_LEN;
 use mq_transport_api::ringbuf::RingBuf;
 use mq_transport_api::{ConnProto, SlotId, StreamKind, Time};
 use xquic_sys::{xqc_cid_t, xqc_connection_t, xqc_stream_t};
@@ -108,6 +109,8 @@ pub(crate) struct ConnSlot {
     pub dgram_readable_queued: bool,
     /// Datagrams dropped: ring full, or a `datagram_recv` buffer too short (SP2 spec §3.1).
     pub dgram_rx_dropped: u64,
+    /// Client: `ConnConfig::server_pins`, checked by `cert_verify`.
+    pub server_pins: Vec<[u8; PIN_LEN]>,
 }
 
 impl ConnSlot {
@@ -130,6 +133,7 @@ impl ConnSlot {
             dgram_rx: None,
             dgram_readable_queued: false,
             dgram_rx_dropped: 0,
+            server_pins: Vec::new(),
         }
     }
 }

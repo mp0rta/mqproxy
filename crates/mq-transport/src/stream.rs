@@ -327,6 +327,7 @@ mod tests {
             sni: "mqproxy",
             idle_timeout: None,
             proto: ConnProto::Raw,
+            server_pins: Vec::new(),
         };
         let c = t.connect(Time(1), &cc).expect("connect");
         t.inner.conns.get_mut(c.slot()).unwrap().streams = STREAM_CEILING;

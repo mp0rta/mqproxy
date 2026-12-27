@@ -9,6 +9,7 @@ use super::paths::Paths;
 use super::{SNI, log_conn_metrics};
 use crate::config::ClientConfig;
 use mq_runtime::{Cx, SocketOpId, TimerId, UdpSocketId};
+use mq_transport_api::pin::PIN_LEN;
 use mq_transport_api::{ConnConfig, ConnId, ConnProto, Event};
 use std::io;
 use std::net::SocketAddr;
@@ -17,6 +18,8 @@ use std::time::Duration;
 /// SP3 spec §5.7: the H3 tunnel connection.
 pub struct H3Tunnel {
     server: SocketAddr,
+    /// `--server-pin`, as for the raw tunnel.
+    server_pins: Vec<[u8; PIN_LEN]>,
     keepalive_idle: Option<Duration>,
     reconnect_enabled: bool,
     conn: Option<ConnId>,
@@ -31,6 +34,7 @@ impl H3Tunnel {
     pub fn new(cfg: &ClientConfig) -> H3Tunnel {
         H3Tunnel {
             server: cfg.server,
+            server_pins: cfg.server_pins.clone(),
             keepalive_idle: cfg.keepalive_idle,
             reconnect_enabled: cfg.reconnect,
             conn: None,
@@ -61,6 +65,7 @@ impl H3Tunnel {
             sni: SNI,
             idle_timeout: self.keepalive_idle,
             proto: ConnProto::H3,
+            server_pins: self.server_pins.clone(),
         };
         match cx.connect(&cc) {
             Ok(c) => {

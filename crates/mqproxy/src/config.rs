@@ -50,6 +50,8 @@ pub struct FileConfig {
     pub udp_idle_timeout: Option<u64>,
     // client
     pub server: Option<String>,
+    /// `[Server] Pin`, repeatable; `cli` decodes them and appends the CLI's.
+    pub server_pins: Vec<String>,
     pub client_id: Option<String>,
     pub socks5: Option<String>,
     pub http_connect: Option<String>,
@@ -181,6 +183,7 @@ impl FileConfig {
             // client
             ("Server", "address") if c => self.server = text(),
             ("Server", "clientid") if c => self.client_id = text(),
+            ("Server", "pin") if c => self.server_pins.push(v.into()),
             // `cli` appends the CLI's --path after these and caps the list at 8.
             ("Multipath", "path") if c => self.paths.push(v.into()),
             ("Interface", "keepaliveidle") if c => {

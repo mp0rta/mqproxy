@@ -123,15 +123,20 @@ pub(crate) fn connect(
     };
     // SAFETY: a plain C struct; all-zero is valid.
     let zero_cid: xqc_cid_t = unsafe { core::mem::zeroed() };
-    let s = t
-        .inner
-        .conns
-        .insert(ConnSlot::new(false, ptr::null_mut(), zero_cid));
+    let mut slot = ConnSlot::new(false, ptr::null_mut(), zero_cid);
+    slot.server_pins = cfg.server_pins.clone();
+    let pinned = !slot.server_pins.is_empty();
+    let s = t.inner.conns.insert(slot);
     let cid = t.with_engine(now, |_, engine| {
         // SAFETY: the engine is live; settings, SNI, ssl config, peer and ALPN (owned by the
         // boxed Inner) outlive the call and are copied by xquic.
         unsafe {
-            let ssl: xqc_conn_ssl_config_t = core::mem::zeroed();
+            let mut ssl: xqc_conn_ssl_config_t = core::mem::zeroed();
+            // `--server-pin`: `cert_verify` decides (XQC_TLS_CERT_FLAG_APP_VERIFY also turns
+            // on peer verification). Without a pin the certificate is not checked.
+            if pinned {
+                ssl.cert_verify_flag = XQC_TLS_CERT_FLAG_APP_VERIFY as u8;
+            }
             let peer = (&peer as *const libc::sockaddr_storage).cast();
             // spec §3.2: same settings and user data (the conn slot) for both protocols; the
             // create notification fires synchronously inside the call and binds the slot.

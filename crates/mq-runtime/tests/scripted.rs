@@ -16,6 +16,7 @@ fn cfg() -> ConnConfig {
         sni: "mqproxy",
         idle_timeout: None,
         proto: ConnProto::Raw,
+        server_pins: Vec::new(),
     }
 }
 
