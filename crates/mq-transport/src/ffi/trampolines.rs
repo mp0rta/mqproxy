@@ -497,8 +497,9 @@ pub(super) unsafe extern "C" fn cert_verify(
         let (p, n) = (*certs, *cert_len);
         (!p.is_null()).then(|| core::slice::from_raw_parts(p, n))
     };
-    let pin = leaf.and_then(crate::pin::spki_pin);
-    if with_inner(false, |i| on_cert_verify(i, slot_of(ud), pin)) {
+    // The certificate is parsed under `with_inner`'s panic guard (spec §4.8).
+    let pin = || leaf.and_then(crate::pin::spki_pin);
+    if with_inner(false, |i| on_cert_verify(i, slot_of(ud), pin())) {
         0
     } else {
         -1
