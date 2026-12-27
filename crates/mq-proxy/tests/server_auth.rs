@@ -76,6 +76,23 @@ fn auth_long_token_truncated_to_255_matches_client() {
     assert_eq!(warns, 1, "warned once, at construction");
 }
 
+/// As for gateway requests (`decide`), an empty configured token never
+/// matches: an empty `auth_token` is refused, not taken as equal.
+#[test]
+fn auth_empty_configured_token_never_matches() {
+    let mut h = H::new(ServerConfig {
+        token: String::new(),
+        ..cfg()
+    });
+    let c = h.conn();
+    let ctrl = h.ctrl(c, &auth_req(b""), false);
+    assert_eq!(h.t.sent_bytes(ctrl), AUTH_FAILED_C);
+    assert_eq!(h.count(|x| matches!(x, Call::MarkConnAuthed(_))), 0);
+    // Not authenticated: a data stream is reset at once.
+    let s = h.data(c);
+    assert!(h.reset(s));
+}
+
 #[test]
 fn auth_wrong_token_error_fin_then_close_after_1s() {
     let mut h = H::new(cfg());
