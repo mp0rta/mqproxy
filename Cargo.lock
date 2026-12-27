@@ -629,6 +629,7 @@ dependencies = [
  "log",
  "mq-transport",
  "mq-transport-api",
+ "ring",
  "static_assertions",
  "xquic-sys",
 ]
