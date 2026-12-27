@@ -156,6 +156,11 @@ impl MioIo {
         } else {
             None
         };
+        // `with_interest` is deprecated since tokio 1.53.3 (RUSTSEC-2026-0386) because it takes
+        // any `AsRawFd`; its replacement is `unsafe`, which this crate forbids. The call is sound
+        // here: `PollFd` owns the `Poll`, whose epoll fd stays open and unchanged until the
+        // `AsyncFd` is dropped.
+        #[allow(deprecated)]
         let afd = {
             let _g = rt.enter();
             AsyncFd::with_interest(PollFd(poll), tokio::io::Interest::READABLE)?
