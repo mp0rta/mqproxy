@@ -49,13 +49,18 @@ fi
 
 # BoringSSL is xquic's nested submodule (pinned by the xquic revision); the
 # recursive submodule init above checks it out.
+# -Wno-error=stringop-overflow: BoringSSL builds with -Werror, and GCC 15 with
+# an x86-64-v3 baseline (GitHub's ubuntu-26.04 runners) reports a false
+# positive in keccak's left_encode. BoringSSL fixed it in c56b5bfc003f
+# (0.20261208.0); the flag can go once the xquic pin has that BoringSSL.
+BSSL_FLAGS="-fPIC -Wno-error=stringop-overflow"
 if [ ! -f "$BSSL_BUILD/libssl.a" ]; then
     echo "=== Building BoringSSL ==="
     cmake -S "$BSSL_DIR" -B "$BSSL_BUILD" \
         -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_SHARED_LIBS=0 \
-        -DCMAKE_C_FLAGS=-fPIC \
-        -DCMAKE_CXX_FLAGS=-fPIC
+        -DCMAKE_C_FLAGS="$BSSL_FLAGS" \
+        -DCMAKE_CXX_FLAGS="$BSSL_FLAGS"
     cmake --build "$BSSL_BUILD" -j"$NPROC"
 fi
 
