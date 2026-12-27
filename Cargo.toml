@@ -16,7 +16,7 @@ license = "Apache-2.0"
 [workspace.dependencies]
 libc = "0.2"
 mio = { version = "1", features = ["os-poll", "os-ext", "net"] }
-tokio = { version = "1", default-features = false, features = ["rt", "sync", "net", "macros"] }
+tokio = { version = "1.53.3", default-features = false, features = ["rt", "sync", "net", "macros"] }   # floor: RUSTSEC-2026-0386
 signal-hook = "0.3"
 thiserror = "2"
 log = "0.4"
@@ -35,7 +35,7 @@ http = "1"
 http-body = "1"
 http-body-util = "0.1"
 bytes = "1"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }   # floor: RUSTSEC-2026-0346..0349
 rustls-pki-types = { version = "1", features = ["std"] }
 rustls-native-certs = "0.8"
 # SP4 spec §7.1/§7.2: the MITM CA (load + checks) and leaf forging.
@@ -43,7 +43,7 @@ rcgen = { version = "=0.14.9", default-features = false, features = ["crypto", "
 x509-parser = "0.18"
 # rcgen's validity type (already in the tree through rcgen); `std` for `From<SystemTime>`.
 time = { version = "0.3", default-features = false, features = ["std"] }
-rustls-webpki = "0.103"
+rustls-webpki = "0.103.16"   # floor: RUSTSEC-2026-0382
 
 [profile.release]
 debug = 1
