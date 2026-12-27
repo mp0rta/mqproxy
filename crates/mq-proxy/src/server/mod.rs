@@ -455,8 +455,10 @@ impl Server {
                 }
                 Recv::Data { n, fin } => match AuthReq::decode(&ctrl.rx) {
                     // spec §6.3: constant-time compare against the truncated token.
+                    // As for gateway requests, an empty token never matches.
                     Ok((r, used)) if used <= MAX_FRAME => {
-                        break bool::from(r.auth_token.ct_eq(&self.token));
+                        break !self.token.is_empty()
+                            && bool::from(r.auth_token.ct_eq(&self.token));
                     }
                     // spec §6.2: frames are at most 512 bytes, complete or not.
                     Err(DecodeError::Short) if !fin && ctrl.rx.len() < MAX_FRAME => {

@@ -775,6 +775,18 @@ fn no_ingress_rejected() {
     }
 }
 
+/// An empty server token is refused at startup (it never matches, spec §6.3).
+#[test]
+fn server_empty_token_rejected() {
+    let e = exit(parse(SERVER, &["--token", ""]));
+    assert_eq!(e.code, 2);
+    assert!(
+        e.message.contains("--token must not be empty"),
+        "{}",
+        e.message
+    );
+}
+
 #[test]
 fn defaults_match_c_usage_text() {
     let r = parse(SERVER, &[]).unwrap();

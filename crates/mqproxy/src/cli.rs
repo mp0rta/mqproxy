@@ -363,6 +363,9 @@ fn server(a: ServerArgs, f: FileConfig) -> Result<Resolved, String> {
     let scheduler = scheduler(a.scheduler.or(f.scheduler).as_deref())?;
     let listen = a.listen.or(f.listen).ok_or("missing required --listen")?;
     let token = a.token.or(f.token).ok_or("missing required --token")?;
+    if token.is_empty() {
+        return Err("--token must not be empty".into());
+    }
     let (Some(cert), Some(key)) = (
         a.cert.or(f.cert).filter(|s| !s.is_empty()),
         a.key.or(f.key).filter(|s| !s.is_empty()),
