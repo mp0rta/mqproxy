@@ -45,9 +45,11 @@ Or install a prebuilt `.deb` (amd64/arm64) from [Releases](https://github.com/mp
 # Server: MPQUIC on UDP :4433 (test cert for local use only)
 ./target/release/mqproxy server --listen 0.0.0.0:4433 --token secret123 \
   --cert tests/certs/test.crt --key tests/certs/test.key
+# logs: [INFO] mqproxy server certificate pin <pin>
 
 # Client: SOCKS5 on :1080; each --path binds one local IP as an MPQUIC path
 ./target/release/mqproxy client --server <server-ip>:4433 --token secret123 \
+  --server-pin <pin> \
   --socks5 127.0.0.1:1080 \
   --path 192.168.1.50 --path 10.20.0.30
 
@@ -55,6 +57,8 @@ curl --socks5-hostname 127.0.0.1:1080 https://example.com/
 ```
 
 All flags: `mqproxy server --help`, `mqproxy client --help`.
+
+**Server authentication:** the client checks the server's certificate only when it is given a `--server-pin` (repeatable, `[Server] Pin =` in a config file): the SHA-256 of the certificate's SubjectPublicKeyInfo in base64url, which the server logs at startup and which survives a certificate renewal with the same key. A mismatch fails the handshake before the token is sent, and an invalid pin is a startup error. Without a pin the client accepts any certificate and warns at startup: anyone on the path between client and server can then pose as the server, receive the token and read the tunnel's traffic.
 
 ### HTTP gateway
 
@@ -164,7 +168,7 @@ Scheduler = minrtt
 | Section | Server keys | Client keys |
 |---|---|---|
 | `[Interface]` | `Listen`, `MaxConns` | `Reconnect`, `KeepaliveIdle`, `ReconnectMaxBackoff` |
-| `[Server]` | — | `Address`, `ClientId` |
+| `[Server]` | — | `Address`, `ClientId`, `Pin`* |
 | `[TLS]` | `Cert`, `Key` | — |
 | `[Auth]` | `Key` | `Key` |
 | `[Multipath]` | `CC`, `Scheduler` | `CC`, `Scheduler`, `Path`* |

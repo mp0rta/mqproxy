@@ -10,6 +10,10 @@ mq-transport-api = { path = "../mq-transport-api" }
 xquic-sys = { path = "../xquic-sys" }
 log = { workspace = true }
 libc = { workspace = true }
+# `--server-pin`: the leaf's SubjectPublicKeyInfo, its SHA-256, a constant-time compare.
+x509-parser = { workspace = true }
+ring = { workspace = true }
+subtle = { workspace = true }
 
 [features]
 test-support = ["xquic-sys/test-hooks"]

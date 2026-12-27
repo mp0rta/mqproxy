@@ -5,6 +5,9 @@
 [Server]
 Address = your-server.example.com:4433
 # ClientId = mqproxy
+# Pin: the server certificate's pin, which the server logs at startup; repeatable.
+# Without one the server certificate is not checked.
+# Pin = <the 43-character pin from the server's startup log>
 
 [Auth]
 Key = CHANGE_ME_shared_token

@@ -775,6 +775,27 @@ fn no_ingress_rejected() {
     }
 }
 
+/// `--server-pin`: 43 characters of base64url each, repeatable, in order; none by default.
+#[test]
+fn server_pin_flag() {
+    const A: &str = "uPeUztcoQH8kGC52CTU-v6_uy3X56wso9IzBYnv6Gw4";
+    const B: &str = "0xcs-2L0ITkscrwWurP502oNC6Ak5-XqW3v1VkZSEOk";
+    let pin = |s| mq_transport_api::pin::decode(s).unwrap();
+    assert!(
+        client(&parse(CLIENT, &[]).unwrap())
+            .config
+            .server_pins
+            .is_empty()
+    );
+    let r = parse(CLIENT, &["--server-pin", A, "--server-pin", B]).unwrap();
+    assert_eq!(client(&r).config.server_pins, [pin(A), pin(B)]);
+    for bad in [&A[..42], "uPeUztcoQH8kGC52CTU+v6/uy3X56wso9IzBYnv6Gw4", "x"] {
+        let e = exit(parse(CLIENT, &["--server-pin", bad]));
+        assert_eq!(e.code, 2);
+        assert!(e.message.contains("invalid --server-pin"), "{}", e.message);
+    }
+}
+
 #[test]
 fn defaults_match_c_usage_text() {
     let r = parse(SERVER, &[]).unwrap();
@@ -887,6 +908,7 @@ const SERVER_LONGOPTS: &[&str] = &[
 const CLIENT_LONGOPTS: &[&str] = &[
     "server",
     "token",
+    "server-pin",
     "socks5",
     "http-connect",
     "gateway",

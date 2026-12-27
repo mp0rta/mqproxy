@@ -94,6 +94,7 @@ impl Rig {
             sni: "mqproxy",
             idle_timeout: None,
             proto: ConnProto::H3,
+            server_pins: Vec::new(),
         };
         assert_eq!(rig.w.connect(rig.now, &cfg), Ok(rig.conn));
         rig.h.push_event(Event::ConnEstablished(rig.conn));

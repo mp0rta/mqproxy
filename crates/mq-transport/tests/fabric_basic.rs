@@ -23,6 +23,7 @@ fn connected() -> (Peer, Peer, ConnId, ConnId) {
         sni: "mqproxy",
         idle_timeout: None,
         proto: ConnProto::Raw,
+        server_pins: Vec::new(),
     };
     let conn = client
         .call(T0, move |t, now| t.connect(now, &cc))

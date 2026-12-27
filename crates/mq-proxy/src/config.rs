@@ -7,6 +7,7 @@ use crate::client::mitm::ca::Ca;
 use crate::client::mitm::policy::IgnoreHosts;
 use crate::udp::DEFAULT_IDLE;
 use mq_transport_api::Scheduler;
+use mq_transport_api::pin::PIN_LEN;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -18,6 +19,9 @@ use std::time::Duration;
 pub struct ClientConfig {
     /// `--server`.
     pub server: SocketAddr,
+    /// `--server-pin` / `[Server] Pin`: the server certificate must have one of these
+    /// SubjectPublicKeyInfo SHA-256 digests; empty = not checked.
+    pub server_pins: Vec<[u8; PIN_LEN]>,
     /// `--path` entries, config file first then CLI, at most 8 (the CLI caps the
     /// list). The first is the primary bind; the rest are the path candidates.
     pub paths: Vec<IpAddr>,
@@ -56,6 +60,7 @@ impl Default for ClientConfig {
     fn default() -> Self {
         ClientConfig {
             server: SocketAddr::from((Ipv4Addr::LOCALHOST, 4433)),
+            server_pins: Vec::new(),
             paths: Vec::new(),
             scheduler: Scheduler::MinRtt,
             keepalive_idle: Some(Duration::from_secs(30)),

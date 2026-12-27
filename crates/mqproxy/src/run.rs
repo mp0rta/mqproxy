@@ -11,6 +11,7 @@ use mq_proxy::{client, client::Client, server::Server};
 use mq_runtime::driver::{Driver, DriverConfig, StdResolver};
 use mq_runtime::{App, ListenKind, Shard};
 use mq_transport::{Error, Transport};
+use mq_transport_api::pin;
 use mq_transport_api::{CongestionControl, Role, Scheduler, Time, TransportConfig};
 use std::cell::Cell;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -188,6 +189,11 @@ fn run_server(r: &Resolved, s: &ServerArgs) -> Result<i32, String> {
     let shard = Shard::new(t, app, udp.local_addr(), seed());
     d.attach_primary_udp(udp, shard.primary_udp())
         .expect("first attach");
+    // What clients pass as --server-pin.
+    match mq_transport::pin::pem_file_pin(&s.cert) {
+        Ok(p) => log::info!("mqproxy server certificate pin {}", pin::encode(&p)),
+        Err(e) => log::warn!("no pin for {}: {e}", s.cert.display()),
+    }
     ready(
         r,
         format!(
@@ -292,6 +298,12 @@ fn run_client(r: &Resolved, c: &ClientArgs) -> Result<i32, String> {
         ingress += &format!(" gateway={addr}");
     }
     ingress += &tproxy;
+    if c.config.server_pins.is_empty() {
+        log::warn!(
+            "server certificate not checked: anyone on the path can pose as the server; \
+             pass --server-pin with the pin the server logs at startup"
+        );
+    }
     ready(
         r,
         format!(

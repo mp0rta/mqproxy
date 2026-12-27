@@ -950,6 +950,7 @@ impl RawClient {
             sni: "mqproxy",
             idle_timeout: Some(Duration::from_secs(30)),
             proto: ConnProto::Raw,
+            server_pins: Vec::new(),
         };
         let c = cx.connect(&cfg).expect("connect");
         let conn = RawConn {

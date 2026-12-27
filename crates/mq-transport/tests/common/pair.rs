@@ -31,6 +31,7 @@ pub fn conn_cfg(idle: Option<Duration>) -> ConnConfig {
         sni: "mqproxy",
         idle_timeout: idle,
         proto: ConnProto::Raw,
+        server_pins: Vec::new(),
     }
 }
 
@@ -44,6 +45,8 @@ pub struct Opts {
     pub qlog: Option<PathBuf>,
     /// Client connection protocol.
     pub proto: ConnProto,
+    /// The client's `ConnConfig::server_pins`.
+    pub server_pins: Vec<[u8; 32]>,
 }
 
 impl Default for Opts {
@@ -55,6 +58,7 @@ impl Default for Opts {
             idle: None,
             qlog: None,
             proto: ConnProto::Raw,
+            server_pins: Vec::new(),
         }
     }
 }
@@ -92,6 +96,7 @@ impl Pair {
         );
         let mut cc = conn_cfg(o.idle);
         cc.proto = o.proto;
+        cc.server_pins = o.server_pins;
         let conn = client
             .call(T0, move |t, now| t.connect(now, &cc))
             .expect("connect");

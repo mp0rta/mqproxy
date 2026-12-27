@@ -215,6 +215,7 @@ fn deferred_flush_same_iteration() {
         sni: "mqproxy",
         idle_timeout: None,
         proto: ConnProto::Raw,
+        server_pins: Vec::new(),
     };
     let c = cli.call(move |n| n.with_app(|_, cx| cx.connect(&cfg)).expect("connect"));
     feed(&cli, T0, Vec::new());

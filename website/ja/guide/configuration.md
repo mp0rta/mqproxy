@@ -35,7 +35,7 @@ mqproxy server --config /etc/mqproxy/edge1.conf
 | セクション | サーバーキー | クライアントキー |
 |---|---|---|
 | `[Interface]` | `Listen`, `MaxConns` | `Reconnect`, `KeepaliveIdle`, `ReconnectMaxBackoff` |
-| `[Server]` | — | `Address`, `ClientId` |
+| `[Server]` | — | `Address`, `ClientId`, `Pin` (繰り返し可) |
 | `[TLS]` | `Cert`, `Key` | — |
 | `[Auth]` | `Key` (トークン) | `Key` (トークン) |
 | `[Multipath]` | `CC`, `Scheduler` | `CC`, `Scheduler`, `Path` (繰り返し可) |

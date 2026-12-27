@@ -25,6 +25,7 @@ The tables below are split: **common flags first**, then one block per mode. Wit
 |---|---|
 | `--server <ip:port>` | **(required)** UDP address of the mqproxy server |
 | `--token <token>` | **(required)** Shared auth token |
+| `--server-pin <pin>` | Accept only a server certificate with this pin: the SHA-256 of its SubjectPublicKeyInfo in base64url (43 characters), which the server logs at startup (`mqproxy server certificate pin …`). **Repeatable** (e.g. the old and the new key during a key change); an invalid pin is a startup error. Without one the client accepts any server certificate and warns at startup — see the [Security Model](/reference/security-model). |
 | `--path <local ip>` | Local IP to bind a path to — **repeat for multipath aggregation** (e.g. WiFi + LTE) |
 | `--client-id <id>` | Client identifier sent at auth |
 | `--cc <algo>` | Congestion control: `bbr` (default) \| `bbr2` \| `cubic` |

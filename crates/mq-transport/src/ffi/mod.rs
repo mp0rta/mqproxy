@@ -5,7 +5,7 @@
 
 pub(crate) mod trampolines;
 
-use core::ffi::{c_char, c_int, c_uchar, c_void};
+use core::ffi::{c_char, c_uchar, c_void};
 use libc::{sa_family_t, sockaddr, sockaddr_in, sockaddr_in6, sockaddr_storage, socklen_t};
 use mq_transport_api::ConnProto;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
@@ -88,16 +88,6 @@ pub(crate) fn app_proto_callbacks(proto: ConnProto) -> xqc_app_proto_callbacks_t
 }
 
 // ── callbacks with no state ─────────────────────────────────────────────
-
-/// spec §4.7: accept any certificate.
-unsafe extern "C" fn cert_verify(
-    _certs: *mut *const c_uchar,
-    _cert_len: *const usize,
-    _certs_len: usize,
-    _ud: *mut c_void,
-) -> c_int {
-    0
-}
 
 /// SP2 spec §3.3: nothing waits for writability (failed sends are dropped); registered so
 /// the facade does not rely on the fork's null check.

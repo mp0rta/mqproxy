@@ -11,6 +11,7 @@ use mq_proxy::config::{ClientConfig, GatewayConfig, MitmConfig, ServerConfig};
 use mq_proxy::server::origin::HYPER_VERSION;
 use mq_proxy::udp::DEFAULT_IDLE;
 use mq_runtime::ListenKind;
+use mq_transport_api::pin;
 use mq_transport_api::{CongestionControl, Scheduler};
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -190,6 +191,9 @@ struct ClientArgs {
     /// Shared auth token (required).
     #[arg(long, value_name = "token", allow_hyphen_values = true)]
     token: Option<String>,
+    /// Accept only a server certificate with this pin, the SHA-256 of its SubjectPublicKeyInfo in base64url, as the server logs it at startup (repeatable). Without one, any certificate is accepted.
+    #[arg(long, value_name = "pin", allow_hyphen_values = true)]
+    server_pin: Vec<String>,
     /// Local TCP address for the SOCKS5 ingress (UDP ASSOCIATE supported).
     #[arg(long, value_name = "ip:port", allow_hyphen_values = true)]
     socks5: Option<String>,
@@ -446,6 +450,20 @@ fn client(a: ClientArgs, f: FileConfig) -> Result<Resolved, String> {
             ka
         ));
     }
+    // File entries first, then the flags, like --path.
+    let server_pins = f
+        .server_pins
+        .into_iter()
+        .chain(a.server_pin)
+        .map(|p| {
+            pin::decode(&p).ok_or_else(|| {
+                format!(
+                    "invalid --server-pin '{p}' (43 characters of base64url: the SHA-256 of the \
+                     server certificate's SubjectPublicKeyInfo, as the server logs it)"
+                )
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     // Validation order: server, socks5, http-connect, gateway, tproxy.
     let server = ip_port("--server", &server)?;
     let socks5 = opt("--socks5", socks5)?;
@@ -476,6 +494,7 @@ fn client(a: ClientArgs, f: FileConfig) -> Result<Resolved, String> {
         mode: Mode::Client(Client {
             config: ClientConfig {
                 server,
+                server_pins,
                 paths,
                 scheduler,
                 keepalive_idle,

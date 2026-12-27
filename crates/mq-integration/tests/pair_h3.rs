@@ -220,6 +220,7 @@ fn live_wire_pair(
                         sni: "mqproxy",
                         idle_timeout: idle,
                         proto: ConnProto::H3,
+                        server_pins: Vec::new(),
                     })
                     .expect("connect");
                 }

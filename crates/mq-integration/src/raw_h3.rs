@@ -140,6 +140,7 @@ impl App for RawH3Peer {
                 sni: "mqproxy",
                 idle_timeout: None,
                 proto: ConnProto::H3,
+                server_pins: Vec::new(),
             };
             cx.connect(&cfg).expect("connect");
         }

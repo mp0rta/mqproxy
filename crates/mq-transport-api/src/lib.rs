@@ -8,6 +8,7 @@ mod error;
 mod event;
 mod ids;
 mod ops;
+pub mod pin;
 pub mod ringbuf;
 mod time;
 

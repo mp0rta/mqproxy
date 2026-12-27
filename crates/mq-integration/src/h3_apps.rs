@@ -269,6 +269,7 @@ impl App for H3Client {
             sni: "mqproxy",
             idle_timeout: None,
             proto: ConnProto::H3,
+            server_pins: Vec::new(),
         };
         cx.connect(&cfg).expect("connect");
     }

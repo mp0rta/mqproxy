@@ -57,6 +57,10 @@ pub struct ConnConfig {
     /// `--keepalive-idle`; `None` disables keepalive.
     pub idle_timeout: Option<Duration>,
     pub proto: ConnProto,
+    /// `--server-pin` (`pin` module): the SHA-256 of the server certificate's
+    /// SubjectPublicKeyInfo must be one of these, or the handshake fails. Empty: the server
+    /// certificate is not checked.
+    pub server_pins: Vec<[u8; crate::pin::PIN_LEN]>,
 }
 
 /// What a connection carries (spec §3.1).

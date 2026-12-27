@@ -35,7 +35,7 @@ Config keys map to the CLI flags in the [Options Reference](/reference/options):
 | Section | Server keys | Client keys |
 |---|---|---|
 | `[Interface]` | `Listen`, `MaxConns` | `Reconnect`, `KeepaliveIdle`, `ReconnectMaxBackoff` |
-| `[Server]` | — | `Address`, `ClientId` |
+| `[Server]` | — | `Address`, `ClientId`, `Pin` (repeatable) |
 | `[TLS]` | `Cert`, `Key` | — |
 | `[Auth]` | `Key` (token) | `Key` (token) |
 | `[Multipath]` | `CC`, `Scheduler` | `CC`, `Scheduler`, `Path` (repeatable) |
